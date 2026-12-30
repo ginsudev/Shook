@@ -35,10 +35,7 @@ let package = Package(
         // A test target used to develop the macro implementation.
         .testTarget(
             name: "ShookTests",
-            dependencies: [
-                "ShookMacros",
-                .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax"),
-            ]
+            dependencies: ["Shook"]
         ),
     ]
 )

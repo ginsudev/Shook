@@ -67,11 +67,15 @@ public struct ClassHookMacro: MemberMacro {
         """
         generatedMembers.append(DeclSyntax(stringLiteral: origStruct))
 
+        // Class methods live on the metaclass
+        let classLookup = "NSClassFromString(\"\(targetClassName)\")"
+        let hookedClass = targetType.hasSuffix(".Type") ? "object_getClass(\(classLookup))" : classLookup
+
         // Assemble the static activate() method
         let allRegisterCalls = hookResult.registerCalls + newResult.registerCalls
         let registerMethod = """
         public static func activate() {
-            guard let cls = NSClassFromString("\(targetClassName)") else {
+            guard let cls = \(hookedClass) else {
                 NSLog("Failed to find class \(targetClassName)")
                 return
             }
