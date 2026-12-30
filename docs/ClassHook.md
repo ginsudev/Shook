@@ -49,3 +49,23 @@ SBIconViewHook.activate()
 
 Or wrap multiple hooks with [`@HookGroup`](HookGroup.md).
 
+## Class Methods
+
+To hook class (`+`) methods, add `.Type` to the target type:
+
+```swift
+@ClassHook("UIColor", type: UIColor.Type.self)
+class UIColorClassHook {
+    @Hook("redColor")
+    func hookRedColor() -> UIColor {
+        orig.hookRedColor().withAlphaComponent(0.5)
+    }
+}
+```
+
+- `target` is the class the method was called on, which may be a subclass.
+- `@New` adds a class method, and `@Property` stores its value on the class.
+- To hook both kinds of method on one class, use two hook containers.
+
+> **Warning:** Write `.Type.self` directly. Shook only sees the text, so it doesn't recognise a `typealias` for a metatype.
+

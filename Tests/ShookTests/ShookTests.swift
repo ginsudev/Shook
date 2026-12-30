@@ -1,48 +1,67 @@
-import SwiftSyntax
-import SwiftSyntaxBuilder
-import SwiftSyntaxMacros
-import SwiftSyntaxMacrosTestSupport
+import Foundation
+import Shook
 import XCTest
 
-// Macro implementations build for the host, so the corresponding module is not available when cross-compiling. Cross-compiled tests may still make use of the macro itself in end-to-end tests.
-#if canImport(ShookMacros)
-import ShookMacros
+/// Stands in for Substrate, which macOS doesn't have.
+private func MSHookMessageEx(_ cls: AnyClass?, _ selector: Selector, _ imp: IMP, _ original: inout IMP?) {
+    guard let method = class_getInstanceMethod(cls, selector) else { return }
+    original = method_getImplementation(method)
+    method_setImplementation(method, imp)
+}
 
-let testMacros: [String: Macro.Type] = [
-    "stringify": StringifyMacro.self,
-]
-#endif
+@objc(ShookTestTarget)
+private class Target: NSObject {
+    @objc dynamic func name() -> String { "instance" }
+    @objc dynamic class func name() -> String { "class \(self)" }
+}
 
-final class ShookTests: XCTestCase {
-    func testMacro() throws {
-        #if canImport(ShookMacros)
-        assertMacroExpansion(
-            """
-            #stringify(a + b)
-            """,
-            expandedSource: """
-            (a + b, "a + b")
-            """,
-            macros: testMacros
-        )
-        #else
-        throw XCTSkip("macros are only supported when running tests for the host platform")
-        #endif
+@objc(ShookTestSubclass)
+private final class Subclass: Target {}
+
+@HookGroup
+private enum Hooks {
+
+    @ClassHook("ShookTestTarget", type: NSObject.self)
+    final class InstanceHook {
+        @Hook("name")
+        func name() -> String { "hooked " + orig.name() }
     }
 
-    func testMacroWithStringLiteral() throws {
-        #if canImport(ShookMacros)
-        assertMacroExpansion(
-            #"""
-            #stringify("Hello, \(name)")
-            """#,
-            expandedSource: #"""
-            ("Hello, \(name)", #""Hello, \(name)""#)
-            """#,
-            macros: testMacros
-        )
-        #else
-        throw XCTSkip("macros are only supported when running tests for the host platform")
-        #endif
+    @ClassHook("ShookTestTarget", type: NSObject.Type.self)
+    final class ClassMethodHook {
+        @Property var calls: Int = 0
+
+        @Hook("name")
+        func name() -> String {
+            calls += 1
+            return "hooked \(target) \(calls) " + orig.name()
+        }
+
+        @New("added")
+        @objc func added() -> String { "added" }
+    }
+}
+
+final class ShookTests: XCTestCase {
+    private static let activate: Void = Hooks.activate()
+
+    override func setUp() { Self.activate }
+
+    func testInstanceMethod() {
+        XCTAssertEqual(Target().name(), "hooked instance")
+    }
+
+    func testClassMethod() {
+        XCTAssertEqual(Target.name(), "hooked Target 1 class Target")
+    }
+
+    func testClassMethodOnSubclass() {
+        XCTAssertEqual(Subclass.name(), "hooked Subclass 1 class Subclass")
+        XCTAssertEqual(Subclass.name(), "hooked Subclass 2 class Subclass")
+    }
+
+    func testNewClassMethod() {
+        XCTAssertTrue((Target.self as AnyObject).responds(to: NSSelectorFromString("added")))
+        XCTAssertFalse(Target().responds(to: NSSelectorFromString("added")))
     }
 }
